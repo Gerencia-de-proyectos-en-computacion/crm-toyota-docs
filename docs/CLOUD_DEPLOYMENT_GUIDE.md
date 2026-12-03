@@ -4,14 +4,34 @@
 **Netlify** y **Vercel** son plataformas CDN + Serverless para Frontends y funciones efímeras Node/Go; **no alojan contenedores Docker persistentes de Java 21 (Spring Boot) ni procesos FastAPI con modelos `.joblib` cargados en memoria**.
 Por ello la topología productiva ideal y 100% gratuita es:
 
+## Topología Dual en Producción (Aislamiento Completo por Rama)
+
+El ecosistema opera con **dos entornos cloud completamente aislados** (bases de datos, backends y frontends separados), compartiendo únicamente el microservicio stateless `ml-service` (`RandomForestRegressor`):
+
+### 1. Entorno Single-Tenant (`main` — Estabilidad Mostrador)
+
 | Capa | Servicio Cloud (`S/ 0.00`) | URL / Identificador en Producción | Estado |
 | :--- | :--- | :--- | :--- |
-| **Base de Datos PostgreSQL 17** | **Supabase** (`us-west-2`, Session Pooler IPv4) | Proyecto `cowbnhbvctewgznicrde` | **ACTIVO (Seed + RLS)** |
-| **Frontend Web (`Vue 3`)** | **Vercel** (`crm-toyota-frontend`) | `https://crm-toyota-frontend.vercel.app` | **EN PRODUCCIÓN** |
+| **Base de Datos PostgreSQL 17** | **Supabase** (`us-west-2`, Session Pooler IPv4) | Proyecto `cowbnhbvctewgznicrde` | **ACTIVO (`V1`–`V7` + RLS)** |
+| **Frontend Web (`Vue 3`)** | **Vercel** (`crm-toyota-frontend`) | `https://crm-toyota-frontend.vercel.app` | **EN PRODUCCIÓN (`200 OK`)** |
 | **Backend (`Spring Boot 3.4`)** | **Render.com Free Docker** | `https://crm-toyota-backend.onrender.com` | **EN PRODUCCIÓN (`UP`)** |
 | **Microservicio ML (`FastAPI`)** | **Render.com Free Docker** | `https://crm-toyota-ml.onrender.com` | **EN PRODUCCIÓN (`v0.2.0`)** |
 
-> **Nota operativa Render Free Tier (Cold Start):** Tras 15 minutos sin tráfico, los contenedores gratuitos en Render entran en reposo y demoran ~30–50 segundos en despertar ante la primera petición. Antes de una entrevista con taller o defensa oral, abrir `https://crm-toyota-backend.onrender.com/actuator/health` y `https://crm-toyota-ml.onrender.com/health` 1 minuto antes.
+### 2. Entorno Multi-Tenant SaaS (`feat/multi-tenant` — `SUPER_ADMIN` + Suscripciones)
+
+| Capa | Servicio Cloud | URL / Identificador en Producción | Estado |
+| :--- | :--- | :--- | :--- |
+| **Base de Datos PostgreSQL 17** | **Supabase** (`us-east-1`, Supavisor `aws-2-us-east-1.pooler.supabase.com:5432`) | Proyecto `crm-toyota-multitenant` (`emolsbaanofemgxqqvvl`, rol `crm_mt_app`) | **ACTIVO (`V1`–`V8` + RLS en 16 tablas)** |
+| **Frontend Web (`Vue 3`)** | **Vercel** (`crm-toyota-frontend-mt`) | `https://crm-toyota-frontend-mt.vercel.app` | **EN PRODUCCIÓN (`200 OK` + CORS OK)** |
+| **Backend (`Spring Boot 3.4`)** | **Railway Docker (`iad`)** | Proyecto `crm-toyota-multitenant` / `https://crm-toyota-backend-mt-production.up.railway.app` | **EN PRODUCCIÓN (`UP`)** |
+| **Microservicio ML (`FastAPI`)** | **Render.com Free Docker** *(compartido stateless)* | `https://crm-toyota-ml.onrender.com` | **EN PRODUCCIÓN (`v0.2.0`)** |
+
+**Credenciales seed de verificación (Multi-Tenant `feat/multi-tenant`):**
+- **Soporte TI (`SUPER_ADMIN`, `tenant_id = NULL`):** `superadmin` / `SuperAdmin2026!` ➔ Consola `/plataforma/talleres` (`/api/v1/platform/tenants`).
+- **Admin Taller 1 (`Surquillo Motors SAC`, plan `PRO`):** `admin` / `Toyota2026!` (bloqueado con `HTTP 403` si intenta consultar `/api/v1/platform/tenants`).
+- **Recepción / Almacén Taller 1:** `recepcion` / `Toyota2026!` y `almacen` / `Toyota2026!`.
+
+> **Nota operativa Render Free Tier (Cold Start):** Tras 15 minutos sin tráfico, los contenedores gratuitos en Render entran en reposo y demoran ~30–50 segundos en despertar ante la primera petición (`503 OUT_OF_SERVICE` transitorio mientras Spring Boot inicializa Hikari/Flyway). Antes de una entrevista con taller o defensa oral, abrir `https://crm-toyota-backend.onrender.com/actuator/health` y `https://crm-toyota-ml.onrender.com/health` 1 minuto antes. En Railway (`feat/multi-tenant`) el arranque fue de ~21s y permanece caliente sin cold start.
 
 ---
 
