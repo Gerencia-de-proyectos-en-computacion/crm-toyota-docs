@@ -12,9 +12,9 @@ El ecosistema opera con **dos entornos cloud completamente aislados** (bases de 
 
 | Capa | Servicio Cloud (`S/ 0.00`) | URL / Identificador en Producción | Estado |
 | :--- | :--- | :--- | :--- |
-| **Base de Datos PostgreSQL 17** | **Supabase** (`us-west-2`, Session Pooler IPv4) | Proyecto `cowbnhbvctewgznicrde` | **ACTIVO (`V1`–`V7` + RLS)** |
-| **Frontend Web (`Vue 3`)** | **Vercel** (`crm-toyota-frontend`) | `https://crm-toyota-frontend.vercel.app` | **EN PRODUCCIÓN (`200 OK`)** |
-| **Backend (`Spring Boot 3.4`)** | **Render.com Free Docker** | `https://crm-toyota-backend.onrender.com` | **EN PRODUCCIÓN (`UP`)** |
+| **Base de Datos PostgreSQL 17** | **Supabase** (`us-west-2`, Supavisor `aws-1-us-west-2.pooler.supabase.com:5432`) | Proyecto `cowbnhbvctewgznicrde` (rol `crm_main_app`) | **ACTIVO (`V1`–`V7` + RLS)** |
+| **Frontend Web (`Vue 3`)** | **Vercel** (`crm-toyota-frontend`) | `https://crm-toyota-frontend.vercel.app` | **EN PRODUCCIÓN (`200 OK` + CORS OK)** |
+| **Backend (`Spring Boot 3.4`)** | **Railway Docker** *(respaldo gratuito en Render)* | Proyecto `crm-toyota-single-tenant` / `https://crm-toyota-backend-main-production.up.railway.app` | **EN PRODUCCIÓN (`UP`, sin cold start)** |
 | **Microservicio ML (`FastAPI`)** | **Render.com Free Docker** | `https://crm-toyota-ml.onrender.com` | **EN PRODUCCIÓN (`v0.2.0`)** |
 
 ### 2. Entorno Multi-Tenant SaaS (`feat/multi-tenant` — `SUPER_ADMIN` + Suscripciones)
