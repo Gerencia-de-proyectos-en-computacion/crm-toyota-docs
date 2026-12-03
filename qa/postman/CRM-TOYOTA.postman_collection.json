@@ -1,8 +1,8 @@
 {
   "info": {
-    "name": "CRM-TOYOTA — Auditoría QA Caja Negra (v1.0)",
+    "name": "CRM-TOYOTA — Auditoría QA Caja Negra (v1.1)",
     "_postman_id": "d84c9120-5e19-4f7a-9b18-crmtoyota2026",
-    "description": "Colección oficial exportable para auditoría QA (Aaron Felices). Cubre RBAC (ADMIN, RECEPCIONISTA, ALMACEN), Ley 29733, Stock Atómico (@Version), Conflicto 409 + Equivalentes, PDF < 3s y Dashboard ML Batch.",
+    "description": "Colección oficial exportable para auditoría QA (Aaron Felices). Cubre RBAC (ADMIN, RECEPCIONISTA, ALMACEN), Ley 29733, normalización de nombres (V5), filtro customerType=NATURAL|EMPRESA, mano de obra automática (V4) con exclusión opcional solo-repuesto, Stock Atómico (@Version), Conflicto 409 + Equivalentes, PDF < 3s y Dashboard ML Batch.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -11,7 +11,9 @@
     { "key": "jwt_admin", "value": "" },
     { "key": "jwt_recep", "value": "" },
     { "key": "jwt_almacen", "value": "" },
-    { "key": "created_quote_id", "value": "6" }
+    { "key": "created_quote_id", "value": "6" },
+    { "key": "auto_quote_id", "value": "" },
+    { "key": "auto_labor_rate_id", "value": "" }
   ],
   "item": [
     {
@@ -50,7 +52,10 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('HTTP 200 y latencia < 2000ms', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
                   "pm.collectionVariables.set('jwt_admin', pm.response.json().accessToken);"
                 ],
                 "type": "text/javascript"
@@ -71,7 +76,10 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('HTTP 200 y latencia < 2000ms', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
                   "pm.collectionVariables.set('jwt_almacen', pm.response.json().accessToken);"
                 ],
                 "type": "text/javascript"
@@ -88,7 +96,7 @@
       ]
     },
     {
-      "name": "02 - Clientes (Ley 29733) & Vehículos Toyota",
+      "name": "02 - Clientes (Ley 29733), Normalización & Vehículos Toyota",
       "item": [
         {
           "name": "Rechazo 400 sin Consentimiento Ley 29733",
@@ -96,7 +104,12 @@
             {
               "listen": "test",
               "script": {
-                "exec": ["pm.test('Bloquea registro sin consentimiento (400)', () => pm.response.to.have.status(400));"],
+                "exec": [
+                  "pm.test('Bloquea registro sin consentimiento (400) < 2000ms', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});"
+                ],
                 "type": "text/javascript"
               }
             }
@@ -112,6 +125,65 @@
               "raw": "{\"documentType\":\"DNI\",\"documentNumber\":\"71223344\",\"fullName\":\"Prueba Sin Ley\",\"phone\":\"987112233\",\"dataConsentAccepted\":false}"
             },
             "url": "{{baseUrl}}/api/v1/customers"
+          }
+        },
+        {
+          "name": "Alta Cliente Empresa RUC 20 con Normalización CustomerNameFormat",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 201 o 409 (si ya existe) y < 2000ms', () => {",
+                  "  pm.expect([201, 409]).to.include(pm.response.code);",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "if (pm.response.code === 201) {",
+                  "  pm.test('Normaliza razón social y sigla S.A.C.', () => {",
+                  "    pm.expect(pm.response.json().fullName).to.eql('Transportes Qa Lima S.A.C.');",
+                  "  });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwt_recep}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"documentType\":\"RUC\",\"documentNumber\":\"20608899112\",\"fullName\":\"  tRaNsPoRtEs   qa lima  s.a.c. \",\"phone\":\"991122334\",\"email\":\"qa@transportes.pe\",\"address\":\"Av. Javier Prado 500\",\"dataConsentAccepted\":true}"
+            },
+            "url": "{{baseUrl}}/api/v1/customers"
+          }
+        },
+        {
+          "name": "Filtrar Clientes EMPRESA (customerType=EMPRESA)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200 y todos son RUC 20', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "  const rows = pm.response.json();",
+                  "  pm.expect(rows.length).to.be.above(0);",
+                  "  rows.forEach(c => pm.expect(c.documentNumber.startsWith('20')).to.eql(true));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_recep}}" }],
+            "url": "{{baseUrl}}/api/v1/customers?customerType=EMPRESA"
           }
         },
         {
@@ -140,8 +212,166 @@
       ]
     },
     {
-      "name": "03 - Cotizador Atómico, Conflicto 409 & PDF < 3s",
+      "name": "03 - Catálogo OEM, Tarifa Automática, Kits & Reposición Stock",
       "item": [
+        {
+          "name": "Consultar Catálogo Repuestos con automaticLabor (< 500ms)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200 y latencia < 500ms', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.responseTime).to.be.below(500);",
+                  "});",
+                  "const toyOil = pm.response.json().find(p => p.sku === 'TOY-OIL-530');",
+                  "pm.test('TOY-OIL-530 expone automaticLabor activo', () => {",
+                  "  pm.expect(toyOil).to.be.an('object');",
+                  "  pm.expect(toyOil.automaticLabor).to.be.an('object');",
+                  "  pm.collectionVariables.set('auto_labor_rate_id', String(toyOil.automaticLabor.id));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_recep}}" }],
+            "url": "{{baseUrl}}/api/v1/parts"
+          }
+        },
+        {
+          "name": "RBAC 403 ALMACEN intentando editar precio y automaticLaborRateId",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Bloquea edición de catálogo a ALMACEN (403)', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwt_almacen}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sku\":\"TOY-FIL-041\",\"oemReferenceCode\":\"04152-YZZA6\",\"brand\":\"TOYOTA_OEM\",\"name\":\"Filtro de Aceite Cartucho\",\"category\":\"Filtros\",\"compatibleSummary\":\"Yaris, Corolla, RAV4\",\"salePriceIgv\":45.00,\"currentStock\":18,\"minStock\":6,\"compatibilities\":null,\"automaticLaborRateId\":null}"
+            },
+            "url": "{{baseUrl}}/api/v1/parts/1"
+          }
+        },
+        {
+          "name": "Actualizar Repuesto como ADMIN preservando automaticLaborRateId",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200 ADMIN conserva automaticLabor', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "  pm.expect(pm.response.json().automaticLabor).to.be.an('object');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwt_admin}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sku\":\"TOY-FIL-041\",\"oemReferenceCode\":\"04152-YZZA6\",\"brand\":\"TOYOTA_OEM\",\"name\":\"Filtro de Aceite Cartucho\",\"category\":\"Filtros\",\"compatibleSummary\":\"Yaris, Corolla, RAV4\",\"salePriceIgv\":45.00,\"currentStock\":18,\"minStock\":6,\"compatibilities\":null,\"automaticLaborRateId\":null}"
+            },
+            "url": "{{baseUrl}}/api/v1/parts/1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - Cotizador Express, Mano de Obra Automática, Stock Atómico & PDF",
+      "item": [
+        {
+          "name": "Crear Cotización PENDIENTE con Derivación de Mano de Obra Automática",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 201 y latencia < 2000ms', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "const q = pm.response.json();",
+                  "pm.collectionVariables.set('auto_quote_id', String(q.id));",
+                  "pm.test('Deriva 1 línea automaticLabor=true sin duplicar', () => {",
+                  "  const autoLines = q.items.filter(i => i.automaticLabor === true);",
+                  "  pm.expect(autoLines.length).to.eql(1);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwt_recep}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"customerId\":1,\"vehicleId\":1,\"mileageAtQuote\":39850,\"discountPercent\":0,\"notes\":\"QA mano de obra automática\",\"items\":[{\"itemType\":\"PART\",\"partId\":5,\"laborRateId\":null,\"quantity\":1},{\"itemType\":\"PART\",\"partId\":1,\"laborRateId\":null,\"quantity\":1}]}"
+            },
+            "url": "{{baseUrl}}/api/v1/quotes"
+          }
+        },
+        {
+          "name": "Editar Cotización Opt-Out Solo Repuesto (excludedAutoLaborRateIds)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200 y excluye mano de obra automática para llevar', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "  const autoLines = pm.response.json().items.filter(i => i.automaticLabor === true);",
+                  "  pm.expect(autoLines.length).to.eql(0);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwt_recep}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"customerId\":1,\"vehicleId\":1,\"mileageAtQuote\":39850,\"discountPercent\":0,\"notes\":\"Venta solo repuesto para llevar\",\"items\":[{\"itemType\":\"PART\",\"partId\":5,\"laborRateId\":null,\"quantity\":1},{\"itemType\":\"PART\",\"partId\":1,\"laborRateId\":null,\"quantity\":1}],\"excludedAutoLaborRateIds\":[{{auto_labor_rate_id}}]}"
+            },
+            "url": "{{baseUrl}}/api/v1/quotes/{{auto_quote_id}}"
+          }
+        },
         {
           "name": "Intentar Aprobar COT-2026-00042 sin Stock (Espera 409 + Equivalentes)",
           "event": [
@@ -151,6 +381,7 @@
                 "exec": [
                   "pm.test('Bloquea con HTTP 409 INSUFFICIENT_STOCK sin pasar a rechazada', () => {",
                   "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
                   "  pm.expect(pm.response.json().errorCode).to.eql('INSUFFICIENT_STOCK');",
                   "  pm.expect(pm.response.json().conflicts[0].compatibleEquivalents.length).to.be.above(0);",
                   "});"
@@ -191,8 +422,33 @@
       ]
     },
     {
-      "name": "04 - Dashboard ML Batch (< 500ms) & Microservicio FastAPI",
+      "name": "05 - Forecast ML Batch & Dashboard Alertas",
       "item": [
+        {
+          "name": "POST Recalcular Demanda Batch (ADMIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200 y responde con métricas de modelo y alertas', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "  const d = pm.response.json();",
+                  "  pm.expect(d.modelHealth.r2).to.be.at.least(0.80);",
+                  "  pm.expect(d.modelHealth.wapePercent).to.be.at.most(15.0);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_admin}}" }],
+            "url": "{{baseUrl}}/api/v1/forecasts/recalculate"
+          }
+        },
         {
           "name": "GET Dashboard Alertas desde PostgreSQL (< 500ms)",
           "event": [
